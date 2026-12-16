@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jamaica Government Contracts · Executive Dashboard</title>
+<style>{{CSS}}</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-copy">
+    <div class="eyebrow">National Contracts Commission · Jamaica · DWDM 2019 rebuilt</div>
+    <h1>Government Contracts Intelligence</h1>
+    <p class="subtitle">Executive dashboard for public-sector awards from 2000 to 2013. Follow the money from agency to contractor, funding source and procurement route — then drill into the records behind each number.</p>
+    <div class="hero-tags">
+      <span>{{TOTAL_VALUE}} nominal</span>
+      <span>{{CONTRACTS}} awards</span>
+      <span>{{AGENCIES}} agencies</span>
+      <span>{{CONTRACTORS}} contractors</span>
+      <span>2000–2013</span>
+    </div>
+  </div>
+  <div class="hero-note">
+    <div class="hero-note-label">Data coverage</div>
+    <div class="hero-note-value">{{MIN_DATE}} → {{MAX_DATE}}</div>
+    <p>Nominal JMD, not inflation-adjusted. Funder and procurement-method fields are incomplete before 2008.</p>
+  </div>
+</header>
+
+<nav class="filterbar" aria-label="Dashboard filters">
+  <div class="filter-item">
+    <label for="yearFilter">Year</label>
+    <select id="yearFilter"></select>
+  </div>
+  <div class="filter-item">
+    <label for="fundingFilter">Funding</label>
+    <select id="fundingFilter"></select>
+  </div>
+  <div class="filter-item">
+    <label for="methodFilter">Procurement method</label>
+    <select id="methodFilter"></select>
+  </div>
+  <div class="filter-item">
+    <label for="agencyFilter">Government agency</label>
+    <select id="agencyFilter"></select>
+  </div>
+  <button class="btn ghost" id="resetFilters" type="button">Reset</button>
+  <button class="btn" id="downloadCsv" type="button">Download filtered CSV</button>
+  <div class="filter-summary" id="filterSummary"></div>
+</nav>
+
+<nav class="tabs" role="tablist" aria-label="Dashboard sections">
+  <button class="tab-btn active" data-tab="overview" role="tab" aria-selected="true">Overview</button>
+  <button class="tab-btn" data-tab="agencies" role="tab" aria-selected="false">Agencies</button>
+  <button class="tab-btn" data-tab="contractors" role="tab" aria-selected="false">Contractors</button>
+  <button class="tab-btn" data-tab="procurement" role="tab" aria-selected="false">Procurement</button>
+  <button class="tab-btn" data-tab="quality" role="tab" aria-selected="false">Data quality &amp; models</button>
+</nav>
+
+<main>
+  <section class="tab-panel active" id="tab-overview" role="tabpanel" aria-label="Overview">
+    <div class="kpi-grid">
+      <article class="kpi">
+        <div class="kpi-label">Total contract value</div>
+        <div class="kpi-value" id="kpiValue">—</div>
+        <div class="kpi-sub" id="kpiValueSub">—</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-label">Contracts</div>
+        <div class="kpi-value" id="kpiContracts">—</div>
+        <div class="kpi-sub" id="kpiContractsSub">—</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-label">Median contract</div>
+        <div class="kpi-value" id="kpiMedian">—</div>
+        <div class="kpi-sub" id="kpiMedianSub">—</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-label">GOJ share</div>
+        <div class="kpi-value" id="kpiGoj">—</div>
+        <div class="kpi-sub" id="kpiGojSub">—</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-label">Top agency</div>
+        <div class="kpi-value small" id="kpiTopAgency">—</div>
+        <div class="kpi-sub" id="kpiTopAgencySub">—</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-label">Direct / sole source</div>
+        <div class="kpi-value" id="kpiDirect">—</div>
+        <div class="kpi-sub" id="kpiDirectSub">—</div>
+      </article>
+    </div>
+
+    <div class="insight" id="overviewInsight" aria-live="polite"></div>
+
+    <div class="grid-2">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Annual value &amp; volume</h3>
+            <p>Bars are nominal J$ billions; the line is the number of awards. 2000 and 2013 are partial years.</p>
+          </div>
+        </div>
+        <div class="chart medium" id="chartTrend" aria-label="Annual contract value and volume"></div>
+      </article>
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Funding mix over time</h3>
+            <p>Funder reporting begins in 2008, so the pre-2008 grey band is a disclosure gap, not a funding pattern.</p>
+          </div>
+        </div>
+        <div class="chart medium" id="chartFunding" aria-label="Funding mix over time"></div>
+      </article>
+    </div>
+
+    <div class="grid-2">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Top agencies by value</h3>
+            <p>Click a bar to filter the whole dashboard to that agency.</p>
+          </div>
+        </div>
+        <div class="chart medium" id="chartAgencies" aria-label="Top agencies by value"></div>
+      </article>
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Procurement route</h3>
+            <p>Share of filtered contract value by method.</p>
+          </div>
+        </div>
+        <div class="chart medium" id="chartProcurement" aria-label="Procurement route share"></div>
+      </article>
+    </div>
+
+    <article class="card">
+      <div class="card-head">
+        <div>
+          <h3>Largest contracts in view</h3>
+          <p>Click a row to drill into the awarding agency.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="topContractsTable">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Agency</th>
+              <th>Contractor</th>
+              <th>Method</th>
+              <th class="num">Value</th>
+            </tr>
+          </thead>
+          <tbody id="topContractsBody"></tbody>
+        </table>
+      </div>
+    </article>
+  </section>
+
+  <section class="tab-panel" id="tab-agencies" role="tabpanel" aria-label="Agencies">
+    <div class="section-head">
+      <div>
+        <h2>Agency drill-down</h2>
+        <p>Compare scale, contract size and funding mix. Click a bar, treemap tile or table row to focus the view.</p>
+      </div>
+      <div id="agencyFocus"></div>
+    </div>
+
+    <div class="grid-2">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Agency → contractor treemap</h3>
+            <p>Area is contract value. The top agencies and their main contractors are shown; everything else is grouped.</p>
+          </div>
+        </div>
+        <div class="chart tall" id="chartTreemap" aria-label="Agency contractor treemap"></div>
+      </article>
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Scale vs frequency</h3>
+            <p>Bubble area is median contract size; colour is the GOJ share of disclosed value.</p>
+          </div>
+        </div>
+        <div class="chart tall" id="chartAgencyBubble" aria-label="Agency scale versus frequency"></div>
+      </article>
+    </div>
+
+    <div class="grid-2">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Agency value by year</h3>
+            <p>Top 12 agencies by value, using the current funding and method filters.</p>
+          </div>
+        </div>
+        <div class="chart tall" id="chartAgencyHeatmap" aria-label="Agency value by year heatmap"></div>
+      </article>
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3 id="agencyContractorTitle">Top contractors in view</h3>
+            <p>Contractor concentration inside the selected agency (or across all agencies).</p>
+          </div>
+        </div>
+        <div class="chart tall" id="chartAgencyContractors" aria-label="Top contractors for selected agency"></div>
+      </article>
+    </div>
+
+    <article class="card">
+      <div class="card-head">
+        <div>
+          <h3>Agency league table</h3>
+          <p>Ranked by total value. GOJ share is based only on records with a disclosed funder.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="agencyTable">
+          <thead>
+            <tr>
+              <th>Agency</th>
+              <th class="num">Contracts</th>
+              <th class="num">Value</th>
+              <th class="num">Median</th>
+              <th class="num">GOJ share</th>
+              <th>Top contractor</th>
+            </tr>
+          </thead>
+          <tbody id="agencyTableBody"></tbody>
+        </table>
+      </div>
+    </article>
+  </section>
+
+  <section class="tab-panel" id="tab-contractors" role="tabpanel" aria-label="Contractors">
+    <div class="section-head">
+      <div>
+        <h2>Contractor drill-down</h2>
+        <p>See who wins repeatedly, how concentrated the market is, and which agencies each contractor serves.</p>
+      </div>
+      <div class="chip" id="contractorFocus">Select a contractor</div>
+    </div>
+
+    <div class="grid-2">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Top contractors by value</h3>
+            <p>Click a bar to open the contractor profile.</p>
+          </div>
+        </div>
+        <div class="chart medium" id="chartTopContractors" aria-label="Top contractors by value"></div>
+      </article>
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Value concentration</h3>
+            <p>The Pareto curve shows how much of total value sits in the largest share of awards.</p>
+          </div>
+        </div>
+        <div class="chart medium" id="chartPareto" aria-label="Contract value concentration"></div>
+      </article>
+    </div>
+
+    <div class="grid-2">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Repeat winners</h3>
+            <p>Contractors grouped by number of awards; compare their share of the market and of value.</p>
+          </div>
+        </div>
+        <div class="chart medium" id="chartBuckets" aria-label="Contractor repeat winners"></div>
+      </article>
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Frequency vs scale</h3>
+            <p>Top 25 contractors: awards won against total value. Bubble size reflects median contract size; hover for detail.</p>
+          </div>
+        </div>
+        <div class="chart medium" id="chartContractorScatter" aria-label="Contractor frequency versus scale"></div>
+      </article>
+    </div>
+
+    <div class="grid-2-1">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Contractor league table</h3>
+            <p>Top 15 by value. Click a row to open the profile.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="contractorTable">
+            <thead>
+              <tr>
+                <th>Contractor</th>
+                <th class="num">Contracts</th>
+                <th class="num">Value</th>
+                <th class="num">Median</th>
+                <th class="num">Agencies</th>
+                <th>Top agency</th>
+              </tr>
+            </thead>
+            <tbody id="contractorTableBody"></tbody>
+          </table>
+        </div>
+      </article>
+      <article class="card profile" id="contractorProfile" aria-live="polite"></article>
+    </div>
+  </section>
+
+  <section class="tab-panel" id="tab-procurement" role="tabpanel" aria-label="Procurement">
+    <div class="section-head">
+      <div>
+        <h2>Procurement route analysis</h2>
+        <p>Compare competitive routes with direct and sole-source awards. The method field is missing for 41.5% of records.</p>
+      </div>
+      <div class="chip" id="procurementFocus">All methods</div>
+    </div>
+
+    <div class="kpi-grid four">
+      <article class="kpi">
+        <div class="kpi-label">Open competition</div>
+        <div class="kpi-value" id="procOpen">—</div>
+        <div class="kpi-sub" id="procOpenSub">—</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-label">Restricted competition</div>
+        <div class="kpi-value" id="procRestricted">—</div>
+        <div class="kpi-sub" id="procRestrictedSub">—</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-label">Direct / sole source</div>
+        <div class="kpi-value" id="procDirect">—</div>
+        <div class="kpi-sub" id="procDirectSub">—</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-label">Method not specified</div>
+        <div class="kpi-value" id="procUnspecified">—</div>
+        <div class="kpi-sub" id="procUnspecifiedSub">—</div>
+      </article>
+    </div>
+
+    <div class="insight" id="procurementInsight"></div>
+
+    <div class="grid-2">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Value and volume by method</h3>
+            <p>Bars are J$ billions; the line is the number of awards.</p>
+          </div>
+        </div>
+        <div class="chart medium" id="chartMethodBars" aria-label="Value and volume by procurement method"></div>
+      </article>
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Competition profile</h3>
+            <p>Value share grouped into open, restricted and direct/sole-source routes.</p>
+          </div>
+        </div>
+        <div class="chart medium" id="chartCompetition" aria-label="Competition profile"></div>
+      </article>
+    </div>
+
+    <div class="grid-2">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Method mix over time</h3>
+            <p>Share of annual value by method. Missing methods are shown separately.</p>
+          </div>
+        </div>
+        <div class="chart medium" id="chartMethodTrend" aria-label="Procurement method mix over time"></div>
+      </article>
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Deal-size spread</h3>
+            <p>Positive contract values on a log scale; the boxes show median and interquartile range.</p>
+          </div>
+        </div>
+        <div class="chart medium" id="chartMethodBox" aria-label="Contract value spread by procurement method"></div>
+      </article>
+    </div>
+
+    <div class="grid-2">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Typical deal size</h3>
+            <p>Median and mean contract value by method (J$ millions).</p>
+          </div>
+        </div>
+        <div class="chart medium" id="chartMethodSize" aria-label="Median and mean contract size by method"></div>
+      </article>
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Method scorecard</h3>
+            <p>Click a row to filter the dashboard to that method.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="methodTable">
+            <thead>
+              <tr>
+                <th>Method</th>
+                <th class="num">Contracts</th>
+                <th class="num">Value</th>
+                <th class="num">Median</th>
+                <th class="num">Value share</th>
+                <th>Profile</th>
+              </tr>
+            </thead>
+            <tbody id="methodTableBody"></tbody>
+          </table>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="tab-panel" id="tab-quality" role="tabpanel" aria-label="Data quality and models">
+    <div class="section-head">
+      <div>
+        <h2>Data quality &amp; model benchmark</h2>
+        <p>Why the original 2019 results overstated predictive power — and what a reproducible benchmark shows. This panel is not affected by the global filters.</p>
+      </div>
+    </div>
+
+    <div class="kpi-grid five">
+      <article class="kpi">
+        <div class="kpi-label">Records</div>
+        <div class="kpi-value" id="qRecords">—</div>
+        <div class="kpi-sub">2000–2013 awards</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-label">Missing funder</div>
+        <div class="kpi-value" id="qMissingFund">—</div>
+        <div class="kpi-sub">2,588 records · mostly pre-2008</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-label">Missing method</div>
+        <div class="kpi-value" id="qMissingMethod">—</div>
+        <div class="kpi-sub">Procurement route not stated</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-label">Zero-value awards</div>
+        <div class="kpi-value" id="qZero">—</div>
+        <div class="kpi-sub">Retained in counts, excluded from logs</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-label">Known funding</div>
+        <div class="kpi-value" id="qKnown">—</div>
+        <div class="kpi-sub">Usable model records</div>
+      </article>
+    </div>
+
+    <div class="grid-2">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Missing values by field</h3>
+            <p>Disclosure is the binding constraint: funder and procurement method are blank for about two in five awards.</p>
+          </div>
+        </div>
+        <div class="chart medium" id="chartMissing" aria-label="Missing values by field"></div>
+      </article>
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Funder disclosure by year</h3>
+            <p>Known versus missing funder counts. Disclosure starts in 2008, which is why the original imputation encoded time into the target.</p>
+          </div>
+        </div>
+        <div class="chart medium" id="chartDisclosure" aria-label="Funder disclosure by year"></div>
+      </article>
+    </div>
+
+    <div class="grid-2">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Original contract currency</h3>
+            <p>Most awards are in JMD, but 21.6% were originally contracted in USD.</p>
+          </div>
+        </div>
+        <div class="chart short" id="chartCurrency" aria-label="Original contract currency"></div>
+      </article>
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Model comparison</h3>
+            <p>Stratified 70/30 split, fixed seed. The dashed line is the majority-class baseline.</p>
+          </div>
+        </div>
+        <div class="chart short" id="chartModelCompare" aria-label="Model accuracy comparison"></div>
+      </article>
+    </div>
+
+    <div class="grid-2">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Incremental value of features</h3>
+            <p>Accuracy as feature groups are added. Agency identity does most of the work; contractor adds nothing.</p>
+          </div>
+        </div>
+        <div class="chart medium" id="chartFeatureSets" aria-label="Incremental feature value"></div>
+      </article>
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Best-model confusion matrix</h3>
+            <p>Held-out predictions for the best-performing model.</p>
+          </div>
+        </div>
+        <div class="chart medium" id="chartConfusion" aria-label="Confusion matrix"></div>
+      </article>
+    </div>
+
+    <div class="grid-2">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>Random Forest feature importance</h3>
+            <p>Aggregated across one-hot encoded categories. Agency dominates at about two-thirds of importance.</p>
+          </div>
+        </div>
+        <div class="chart medium" id="chartImportance" aria-label="Feature importance"></div>
+      </article>
+      <article class="card notes-card">
+        <div class="card-head">
+          <div>
+            <h3>Reading the model correctly</h3>
+            <p>Key caveats for executive use.</p>
+          </div>
+        </div>
+        <div id="modelNotes" class="note"></div>
+      </article>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <strong>Source:</strong> National Contracts Commission “Government Contracts” dataset, Jamaica Open Data (data.gov.jm), 2000–2013.
+  Rebuilt analysis for the DWDM 2019 group project. Amounts are nominal JMD; no inflation adjustment.
+  <br><strong>Method:</strong> cleaned and canonicalised from the raw CSV; missing funders are <em>not</em> imputed.
+  <strong>Dashboard:</strong> generated with Plotly. No server or network connection is required.
+</footer>
+
+<script>{{PLOTLY_JS}}</script>
+<script>
+const RECORDS = {{DATA}};
+const META = {{META}};
+</script>
+<script>{{JS}}</script>
+</body>
+</html>
